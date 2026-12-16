@@ -60,7 +60,7 @@ On macOS 26+ with Apple silicon, agents can run coding commands in a separate Li
 |---|---|---|
 | `enter_vm` | `image?`, `network?`, `mountPath?` | Starts the thread's VM and mounts its working directory at `/work`; your vault is also mounted read-write at `/vault`, and Geode external roots read-only at `/ext/<label>`. Network choices are `default` (internet enabled), `internal` (host-only), or `none`. |
 | `vm_exec` | `command`, `timeoutSeconds?` | Runs a command inside the VM, returning exit code and bounded stdout/stderr. Default timeout: 300 seconds. |
-| `host_exec` | `command`, `cwd?`, `reason`, `timeoutSeconds?` | Runs one command on the Mac host from an interactive, VM-routed Claude thread after a required **Allow once** approval; scheduled and other non-interactive calls are denied. It is not exposed on host fallback, mobile, Codex, OpenCode, or the deprecated `obsidian` alias. See [Host commands from a VM-routed Claude thread](/docs/integrations/sandbox-vms/#host-commands-from-a-vm-routed-claude-thread). |
+| `host_exec` | `command`, `cwd?`, `reason`, `timeoutSeconds?` | Runs one command on your computer from an interactive Claude thread on a daemon after an approval card (see [Running commands on your computer from a daemon](#running-commands-on-your-computer-from-a-daemon-host_exec)); scheduled and other non-interactive calls are denied. It is not exposed on host fallback, mobile, Codex, OpenCode, or the deprecated `obsidian` alias. See [Host commands from a VM-routed Claude thread](/docs/integrations/sandbox-vms/#host-commands-from-a-vm-routed-claude-thread). |
 | `exit_vm` | `force?` | Removes the thread's VM. Writes to the mounted host workspace persist. `enter_vm` and `exit_vm` are not offered in container-routed Claude sessions, where the harness already runs inside the container. |
 | `github_list_access` | — | Lists the GitHub repositories the connected Geode GitHub App can access (names only, never credentials). Requires Geode with GitHub connected. |
 | `github_check_repo` | `repo` | Checks whether the Geode GitHub App can access `owner/name`; if not, returns the install URL to grant access. |
@@ -143,6 +143,38 @@ Peer plugins such as Design add their own tools to your threads (for example `En
 - **Daemons you add yourself:** off. In Settings, Remote, edit daemon, Advanced, switch on **Tools on this computer** and tick **Tools from other plugins**.
 - **Turning it off:** untick the option. On the local daemon this is remembered, so the default does not switch it back on.
 - Only tools registered when the thread starts are offered; a plugin you enable later appears on the next thread session. Tools that change something still show an approval card in the app, and tools that write, schedule or touch secrets stay unavailable to a daemon whatever you tick.
+
+## Running commands on your computer from a daemon (`host_exec`)
+
+`host_exec` runs one shell command on your computer from a thread that runs on a daemon. It is part of the **Tools on this computer** options and works the same way for the local (container) daemon and for remote daemons.
+
+**Per-daemon opt-in**
+
+- **Local (container) daemon:** on by default.
+- **Remote daemons:** off by default. In Settings, Remote daemons, edit the daemon, Advanced, switch on **Tools on this computer**, then tick **Run commands on this computer (host_exec)**.
+- **Managed policy:** if your organisation disables `host_exec`, the checkbox is greyed out with a policy note. Your saved choice is not changed, and the tool is not offered to any daemon.
+
+**Always available to the model.** `host_exec` is loaded as soon as the thread starts. The model does not have to search for it first, which is what happened when daemons deferred it like other tools. This only changes how quickly the model can use the tool; it does not change approval.
+
+**Approval.** Every call shows an approval card with the exact command, working directory and reason. No permission mode or general "always allow" skips it. The card offers **Deny**, **Allow once** and an **Always ▾** menu.
+
+**Working directory.** If the agent gives no `cwd`, the command runs in the vault folder on your computer that is mapped to the thread's folder, then in your vault root, then in your home folder. A path on the remote machine is never used on your computer.
+
+### Always-allowed command prefixes
+
+For a simple command, the **Always ▾** menu offers:
+
+- **This session:** any command, this thread only, until reload.
+- **`<prefix>`:** a saved prefix. It is the program (`ls`), or the program plus subcommand for `npm`, `pnpm`, `yarn`, `git` and `cargo` (`git status`, `npm test`). Matching is on whole tokens, so `git status` covers `git status -sb` but not `git push` or `gitk`.
+
+Saved prefixes belong to the daemon the thread runs on:
+
+- The local daemon has its own list.
+- Each remote daemon has a separate list. Approving `npm test` for `homelab` does not allow it on the local daemon or on another remote daemon.
+- Settings, Tools, **Always-allowed host commands** shows each prefix under its daemon, with its own **Remove** button.
+- If managed policy turns off `hostExec.allowAlways`, the **`<prefix>`** choice disappears and saved prefixes are ignored, but they stay in settings.
+
+Commands with shell syntax (`;`, `&&`, pipes, redirects, quotes, `$`, backticks, globs) never get a prefix choice, and always show the card.
 
 ## Peer-plugin voice lifecycle tools
 
